@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Cat Cafe · a cosy cat fostering game</title>
+  <meta name="description" content="A cosy, hand-drawn cat fostering game. Meet your visitors, listen to what they need, and match them with the right cat.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- SVG filters that make the CSS panels look hand-drawn (wobbly edges) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+    <filter id="wob" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.026" numOctaves="2" seed="4" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale="4.2" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="wobB" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.034" numOctaves="2" seed="13" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale="4.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <!-- watercolour: bleeding edges and blotchy pigment (used by scorecard.js) -->
+    <filter id="sc-wash" x="-15%" y="-15%" width="130%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="edge"/>
+      <feDisplacementMap in="SourceGraphic" in2="edge" scale="3.5" xChannelSelector="R" yChannelSelector="G" result="bled"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves="3" seed="21" result="blot"/>
+      <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1.55" result="mottle"/>
+      <feComposite in="bled" in2="mottle" operator="in"/>
+    </filter>
+    <!-- hand-drawn hatching in sage, for the temperament bonus -->
+    <pattern id="sc-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#C9DCC3"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#6E9A68" stroke-width="3"/>
+    </pattern>
+  </defs></svg>
+
+  <!-- p5 draws the hand-drawn front door into this box (see sketch.js).
+       It is decorative, so screen readers skip it; the sign's state is announced below. -->
+  <div id="stage" aria-hidden="true"></div>
+
+  <div class="hud-row">
+    <div class="panel hud" id="hud">Day 1</div>
+    <button type="button" class="panel mute" id="mute-btn" aria-pressed="false" aria-label="Sound is on. Turn sound off" title="Sound on">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false">
+        <path class="spk" d="M5 12.5h5l7-6v19l-7-6H5z"/>
+        <path class="on" d="M21 11.5c2 2.6 2 6.4 0 9M24.5 8.5c3.6 4.3 3.6 10.7 0 15"/>
+        <path class="off" d="M21.5 12.5l7 7M28.5 12.5l-7 7"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Pop-up -->
+  <div class="overlay" id="overlay">
+    <div class="panel popup" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+      <p class="kicker">The Cat Cafe</p>
+      <h1 id="popup-title">Hey there! Get ready for another purr-fect day!</h1>
+      <button type="button" class="btn" id="flip-btn">Flip the sign to OPEN</button>
+    </div>
+  </div>
+
+  <!-- Closing time: thanks for the day, then tomorrow -->
+  <div class="overlay" id="goodnight" hidden>
+    <div class="panel popup" role="dialog" aria-modal="true" aria-labelledby="goodnight-title">
+      <p class="kicker" id="goodnight-kicker">End of day 1</p>
+      <h1 id="goodnight-title">Thank you for a purr-fect day!</h1>
+      <p class="popup-text" id="goodnight-text"></p>
+      <button type="button" class="btn" id="tomorrow-btn">Open again tomorrow</button>
+    </div>
+  </div>
+
+  <!-- The notepad: what the current visitor has told you, so you can recall it while choosing -->
+  <aside class="panel notepad" id="notepad" aria-label="Your notes" hidden>
+    <h2>What <span id="note-who"></span> said</h2>
+    <ul id="notes"></ul>
+  </aside>
+
+  <!-- Dialogue box: narration and the visitor's lines, typed out; click to continue -->
+  <div class="panel dialogue" id="dialogue" hidden>
+    <p class="speaker" id="speaker" hidden></p>
+    <p class="line" id="line" aria-hidden="true"></p>
+    <div class="choices" id="choices" hidden></div>
+    <button type="button" class="next" id="next-btn" aria-label="Continue" hidden>click or press → to continue ▸</button>
+  </div>
+
+
+  <!-- The card that pops up over a cat while you choose: who they are and what they're like.
+       (The radar chart joins it in the scoring step.) -->
+  <div class="panel cat-card" id="cat-card" hidden>
+    <p class="cat-name" id="card-name"></p>
+    <p class="cat-breed" id="card-breed"></p>
+    <ul class="cat-traits" id="card-traits"></ul>
+  </div>
+
+  <!-- The scorecard: how the happiness was made, after each visit and at the end of the day (scorecard.js) -->
+  <div class="overlay sc-overlay" id="sc-overlay" hidden>
+    <div class="panel scorecard" id="scorecard" role="dialog" aria-modal="true" aria-labelledby="sc-title">
+      <div id="sc-body"></div>
+      <div class="sc-foot"><button type="button" class="btn" id="sc-btn">Next visitor ▸</button></div>
+      <div class="sc-tip" id="sc-tip" role="tooltip" hidden></div>
+    </div>
+  </div>
+
+  <p class="sr-only" id="status" aria-live="polite"></p>
+
+  <script src="https://cdn.jsdelivr.net/npm/p5@1.11.13/lib/p5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tone@15.0.4/build/Tone.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="breed-colors.js"></script>
+  <script src="customers.js"></script>
+  <script src="match.js"></script>
+  <script src="audio.js"></script>
+  <script src="sketch.js"></script>
+  <script src="scorecard.js"></script>
+  <script src="story.js"></script>
+</body>
+</html>
